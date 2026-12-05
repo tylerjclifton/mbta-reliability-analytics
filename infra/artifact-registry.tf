@@ -6,8 +6,11 @@
 # rebuilds from it, so the registry keeps only what Cloud Run may run: the
 # newest build, and the one before it, which is still running when a deploy
 # fails after the push. Each build is one version (scripts/build-image.sh).
-# Measured 2026-11-15: keeping 30 days of builds held 52 GB, ~$5/month (the
-# free tier is 0.5 GB).
+# Measured 2026-11-16, under the previous 30-day policy: the registry held
+# 543 GB, about $54/month against the 0.5 GB free tier. This policy took
+# effect 2026-11-17 and brought it to 1.2 GB (2026-12-04). Registry storage
+# bills on average size across the month, so November still cost an
+# estimated $12–18.
 # ══════════════════════════════════════════════════════════════════════════════
 
 locals {

@@ -72,10 +72,11 @@ BRITISH = re.compile(
 AS_PUBLISHED = 'spelling: as published'
 
 # The repo's root, and this file's path in it: it lists the spellings it looks
-# for, so it skips itself.
+# for, so it skips itself. git ls-files gives forward slashes on every
+# platform, so the path is normalized to match on Windows too.
 ROOT = subprocess.run(['git', 'rev-parse', '--show-toplevel'], cwd=os.path.dirname(os.path.abspath(__file__)),
                       capture_output=True, text=True, check=True).stdout.strip()
-SELF = os.path.relpath(os.path.abspath(__file__), ROOT)
+SELF = os.path.relpath(os.path.abspath(__file__), ROOT).replace(os.sep, '/')
 
 BANNER = re.compile(r'^\s*(#|--) ?(═{10,}|── .* ─+)$')
 ALIGNED = re.compile(r'\S {2,}\S')

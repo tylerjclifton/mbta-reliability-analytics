@@ -7,8 +7,12 @@
 # here stops Terraform managing it but never switches the API off underneath a
 # running service.
 #
-# Enabled outside Terraform and deliberately left alone: Cloud Build (and
-# Pub/Sub, which it requires) and the Gemini console assistants.
+# Enabled outside Terraform and deliberately left alone, so this list stays
+# what the pipeline needs: Cloud Build (and Pub/Sub, which it requires), left
+# from a 2026-07 experiment and unused since 2026-07-21; the Gemini console
+# assistants (cloudaicompanion, geminidataanalytics); and appoptimize and
+# telemetry, which Google turns on by itself. Checked 2026-12-06: those six
+# are the only enabled APIs absent from this file, and all 20 here are live.
 # ══════════════════════════════════════════════════════════════════════════════
 
 locals {

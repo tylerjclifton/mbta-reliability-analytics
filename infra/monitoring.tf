@@ -224,10 +224,9 @@ resource "google_monitoring_alert_policy" "registry_grew" {
   }
 
   alert_strategy {
-    # The size stays over until a cleanup runs, so a daily reminder is enough.
-    notification_rate_limit {
-      period = "86400s"
-    }
+    # Only log-based policies may set a notification rate limit, so auto_close
+    # paces these instead: the incident closes after a day and reopens on the
+    # next sample still over, which is about one email a day while it lasts.
     auto_close = "86400s"
   }
 
@@ -277,11 +276,9 @@ resource "google_monitoring_alert_policy" "query_volume_grew" {
   }
 
   alert_strategy {
-    # One email a day while the rate stays high; the cause is usually a change
-    # that landed, not something that passes on its own.
-    notification_rate_limit {
-      period = "86400s"
-    }
+    # As above, auto_close rather than a rate limit. The cause is usually a
+    # change that landed rather than something that passes on its own, so a
+    # daily reminder is the right cadence.
     auto_close = "86400s"
   }
 

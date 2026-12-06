@@ -131,6 +131,28 @@ gcloud run jobs execute ingest-mbta-routes --region us-east1 --wait \
 
 Don't put commas in the Python code, since `--args` splits on them. The email arrives within about a minute. The test leaves a failed execution in the job's history, which is expected.
 
+### Investigate a budget alert
+
+The budget email names a threshold or a forecast, never a cause, and Artifact Registry's share of a month is settled only at its close, so an email in the first days of a month is usually about the month before ([0004](decisions/0004-per-query-cost-limits.md)). Both overruns so far were the image registry.
+
+**Which month, and whether it already happened.** The email's "Budget period" line says which month it covers, and whether spend crossed a threshold or is only forecast to.
+
+**The registry, the usual cause.** More than a couple of GB in total means the cleanup policy has stopped holding (`infra/artifact-registry.tf`). It is billed on the month's average, so a spike that is already over still lands on that month's bill.
+
+```bash
+gcloud artifacts repositories list --format="table(name,sizeBytes)"
+```
+
+**Query volume so far this month,** against the free 1 TiB:
+
+```bash
+bq query --use_legacy_sql=false 'SELECT ROUND(SUM(total_bytes_billed)/POW(1024,4),3) AS tib_mtd, COUNT(*) AS jobs FROM `region-us-east1`.INFORMATION_SCHEMA.JOBS_BY_PROJECT WHERE creation_time >= TIMESTAMP_TRUNC(CURRENT_TIMESTAMP(), MONTH) AND job_type = "QUERY"'
+```
+
+**What it actually cost.** No API reports spend: open Billing → Reports, set the month, and group by SKU. That is the only place the billed numbers are, so any figure in this repo not taken from there is an estimate.
+
+**Storage is a false lead.** `bronze` is billed on physical bytes ([0014](decisions/0014-bronze-physical-storage-billing.md)), so its logical size — and Cloud Monitoring's `stored_bytes`, which reports logical — run about 44× higher than what is billed. Logical passing 10 GiB costs nothing.
+
 ### Rotate the MBTA API key
 
 ```bash

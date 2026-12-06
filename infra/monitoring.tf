@@ -1,5 +1,5 @@
 # ══════════════════════════════════════════════════════════════════════════════
-# Monitoring — email alerts when the pipeline fails or a data check warns
+# Monitoring — email alerts for failures, data warnings, and cost
 #
 #   <job> failed            one policy per Cloud Run job; emails the job's
 #                           own failure report (error + traceback or dbt
@@ -10,6 +10,15 @@
 #                           caught by the transform's freshness check instead.
 #   transform warned        a test or freshness check at warn severity fired;
 #                           the run still succeeded. At most one email a day.
+#   image registry is       a repository passed 10 GiB,
+#   larger than expected    so the cleanup policy isn't holding. Registry
+#                           storage is billed on the month's average, so this
+#                           catches growth in hours, not at month close
+#                           (decision 0004).
+#   BigQuery billed more    a day's billed bytes passed 26 GiB,
+#   than expected           about 0.8 TiB a month against the free 1 TiB.
+#                           Query cost follows how many queries run, not
+#                           their size.
 #
 # Report contract (ingest/common/run.py, transform/run.py): a failed run prints
 # one JSON line to stdout, which Cloud Run logs as structured data:
@@ -177,6 +186,120 @@ resource "google_monitoring_alert_policy" "transform_not_succeeding" {
       If you also got a **transform failed** email, it has the cause. If not, the job never got to report one: it timed out, ran out of memory, or wasn't started by Cloud Scheduler.
 
       Executions and full logs: https://console.cloud.google.com/run/jobs/details/${var.location}/${google_cloud_run_v2_job.transform.name}/executions?project=${var.project_id}
+    EOT
+  }
+}
+
+# ── Cost guardrails ───────────────────────────────────────────────────────────
+# These watch a rate, not a bill. The budget's own emails are the only signal
+# tied to money, and Artifact Registry's share of a month is settled only at
+# its close, so a registry that grew through October and November was first
+# reported in December, long after the spend (README, Cost). Both thresholds
+# sit well above normal use and far below a runaway, so either one firing
+# means something changed, not that a limit was reached.
+
+resource "google_monitoring_alert_policy" "registry_grew" {
+  display_name = "image registry is larger than expected"
+  combiner     = "OR"
+
+  conditions {
+    display_name = "a repository holds more than 10 GiB"
+    condition_threshold {
+      filter = <<-EOT
+        metric.type = "artifactregistry.googleapis.com/repository/size"
+        AND resource.type = "artifactregistry.googleapis.com/Repository"
+      EOT
+      # Steady state is about 1.2 GB across both repositories, and the extra
+      # version a deploy leaves has peaked at 5 GB; the growth this is meant
+      # to catch reached 543 GB. The metric is written only while a build or
+      # a cleanup runs, so the check sees whatever the last one left.
+      comparison      = "COMPARISON_GT"
+      threshold_value = 10 * 1024 * 1024 * 1024 # 10 GiB, per repository
+      duration        = "0s"
+      aggregations {
+        alignment_period   = "600s"
+        per_series_aligner = "ALIGN_MAX"
+      }
+    }
+  }
+
+  alert_strategy {
+    # The size stays over until a cleanup runs, so a daily reminder is enough.
+    notification_rate_limit {
+      period = "86400s"
+    }
+    auto_close = "86400s"
+  }
+
+  notification_channels = [google_monitoring_notification_channel.email.id]
+
+  documentation {
+    subject   = "image registry is larger than expected"
+    mime_type = "text/markdown"
+    content   = <<-EOT
+      A repository in Artifact Registry holds more than 10 GiB. Steady state is about 1.2 GB across both, so the cleanup policy in `infra/artifact-registry.tf` has stopped holding.
+
+      Registry storage is billed on the month's average size, so every day this stays high is spend a later fix can't recover. Which repository, and what it keeps:
+
+      ```
+      gcloud artifacts repositories list --format="table(name,sizeBytes)"
+      gcloud artifacts docker images list ${var.location}-docker.pkg.dev/${var.project_id}/backend --include-tags
+      ```
+
+      The runbook's "Investigate a budget alert" has the rest of the checks.
+    EOT
+  }
+}
+
+resource "google_monitoring_alert_policy" "query_volume_grew" {
+  display_name = "BigQuery billed more than expected"
+  combiner     = "OR"
+
+  conditions {
+    display_name = "a day billed more than 26 GiB"
+    condition_threshold {
+      filter = <<-EOT
+        metric.type = "bigquery.googleapis.com/query/scanned_bytes_billed"
+        AND resource.type = "global"
+      EOT
+      # About 19.7 GiB a day is normal (README, Cost). 26 GiB sustained is
+      # roughly 0.8 TiB a month against the free 1 TiB, so this fires with a
+      # fifth of the allowance still left. Summed across query priorities.
+      comparison      = "COMPARISON_GT"
+      threshold_value = 26 * 1024 * 1024 * 1024 # 26 GiB in a day
+      duration        = "0s"
+      aggregations {
+        alignment_period     = "86400s"
+        per_series_aligner   = "ALIGN_SUM"
+        cross_series_reducer = "REDUCE_SUM"
+      }
+    }
+  }
+
+  alert_strategy {
+    # One email a day while the rate stays high; the cause is usually a change
+    # that landed, not something that passes on its own.
+    notification_rate_limit {
+      period = "86400s"
+    }
+    auto_close = "86400s"
+  }
+
+  notification_channels = [google_monitoring_notification_channel.email.id]
+
+  documentation {
+    subject   = "BigQuery billed more than expected"
+    mime_type = "text/markdown"
+    content   = <<-EOT
+      BigQuery billed more than 26 GiB of query in a day, against about 19.7 GiB on a normal one. Sustained, that is roughly 0.8 TiB a month of the free 1 TiB.
+
+      Cost follows how many queries run, not how much data they read, since every query bills at least 10 MB (decision 0004). A new model or test, a loop in the dashboard, or a backfill can each do it. What ran, by the account that ran it:
+
+      ```
+      bq query --use_legacy_sql=false 'SELECT user_email, COUNT(*) AS jobs, ROUND(SUM(total_bytes_billed)/POW(1024,3),1) AS gib FROM `region-${var.location}`.INFORMATION_SCHEMA.JOBS_BY_PROJECT WHERE creation_time >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 1 DAY) AND job_type = "QUERY" GROUP BY user_email ORDER BY gib DESC'
+      ```
+
+      Each deploy runs one extra full transform, about 2 GiB, so a day with several deploys can cross this with nothing wrong.
     EOT
   }
 }

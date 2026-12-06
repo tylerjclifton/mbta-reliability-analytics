@@ -209,11 +209,13 @@ A failing test skips everything downstream of it, so bad data never reaches gold
 
 ## Alerting
 
-Failures and warnings email `alert_email` (`infra/variables.tf`); a run that passes cleanly sends nothing (`infra/monitoring.tf`). The billing budget emails the same account ([Cost](#cost)).
+Failures, warnings, and two cost guardrails email `alert_email` (`infra/variables.tf`); a run that passes cleanly sends nothing (`infra/monitoring.tf`). The billing budget emails the same account ([Cost](#cost)).
 
 - **`<job> failed`** — any job (ingest or transform) whose execution fails. The email carries the job's own error report: the exception and traceback for an ingest job; dbt's failure summary (failed tests, stale sources, or the error) for the transform. Ingest jobs retry once, and only the final attempt reports, so a blip the retry absorbs sends nothing. While a job keeps failing, at most one email every 6 hours.
 - **`transform hasn't succeeded in 3 hours`** — backstop for failures a job can't report itself (timeout, out of memory, never started). An ingest job failing that way surfaces through the transform's freshness check.
 - **`transform warned`** — the transform passed, but a check at warn severity fired: a data test, or a source past its first freshness threshold. The email lists each one. A warning repeats every run until its cause is fixed, so at most one email a day.
+- **`image registry is larger than expected`** — a repository passed 10 GiB, against about 1.2 GB in steady state, so the cleanup policy has stopped holding (`infra/artifact-registry.tf`). Registry storage is billed on the month's average size, so this catches growth within hours instead of at month close, which is how the October and November overruns went unnoticed ([Cost](#cost)).
+- **`BigQuery billed more than expected`** — a day billed more than 26 GiB of query, against about 19.7 GiB normally; sustained, that is roughly 0.8 TiB a month of the free 1 TiB. Cost follows how many queries run, not how much they read, so a new model or test is the usual cause. Each deploy also runs one extra full transform, so several deploys in a day can cross it with nothing wrong.
 
 The dashboard shows visitors the same thing: the dot beside "Alerts updated" is green while alerts are under 2 hours old, amber with "running behind" at 2–6 hours (hourly runs missed), and red with "may be out of date" beyond that (`serve/helpers.py`, `freshness`).
 

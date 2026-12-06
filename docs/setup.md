@@ -22,6 +22,13 @@ python3.13 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt        # every component plus ruff, sqlfluff, pytest
 ```
 
+**On Windows?** Use PowerShell and the version launcher: a bare `python` is usually a Microsoft Store stub that prints an install prompt and exits, and the virtual environment activates from a different path.
+
+```powershell
+py -3.13 -m venv .venv; .\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+```
+
 **No Python 3.13 locally?** Run anything inside a container instead, for example:
 
 ```bash
@@ -37,7 +44,7 @@ gcloud config set project mbta-reliability-analytics
 gcloud auth application-default login              # credentials for dbt, Terraform, and Python clients
 ```
 
-Containers that need Google access mount these credentials read-only: `-v ~/.config/gcloud:/root/.config/gcloud:ro -e GOOGLE_CLOUD_PROJECT=mbta-reliability-analytics`.
+Containers that need Google access mount these credentials read-only: `-v ~/.config/gcloud:/root/.config/gcloud:ro -e GOOGLE_CLOUD_PROJECT=mbta-reliability-analytics`. On Windows they live in `%APPDATA%\gcloud` instead, so mount that path, and set `CLOUDSDK_PYTHON` to the CLI's bundled interpreter if `gcloud` is run from Git Bash.
 
 **gcloud's default project.** This repo's project is `mbta-reliability-analytics`. Other projects get their own GCP project, so use a separate gcloud configuration per project (`gcloud config configurations create <name>`) rather than switching this one.
 

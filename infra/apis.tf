@@ -1,18 +1,14 @@
 # ══════════════════════════════════════════════════════════════════════════════
-# APIs — the Google APIs the project uses
+# APIs — every Google API enabled on the project
 #
-# Only what the pipeline needs. Unused APIs from the default "Google Cloud APIs"
+# All of them, so a plan is empty when code and project agree and nothing is
+# enabled that no one chose. Unused APIs from the default "Google Cloud APIs"
 # bundle (Dataplex, Datastore, Analytics Hub, BigQuery Data Transfer, …) were
 # disabled in 2026-10. disable_on_destroy = false everywhere: removing an entry
 # here stops Terraform managing it but never switches the API off underneath a
 # running service.
 #
-# Enabled outside Terraform and deliberately left alone, so this list stays
-# what the pipeline needs: Cloud Build (and Pub/Sub, which it requires), left
-# from a 2026-07 experiment and unused since 2026-07-21; the Gemini console
-# assistants (cloudaicompanion, geminidataanalytics); and appoptimize and
-# telemetry, which Google turns on by itself. Checked 2026-12-06: those six
-# are the only enabled APIs absent from this file, and all 20 here are live.
+# Checked 2026-12-06: these 26 are exactly what the project has enabled.
 # ══════════════════════════════════════════════════════════════════════════════
 
 locals {
@@ -49,6 +45,18 @@ locals {
     cloud_resource_manager = "cloudresourcemanager.googleapis.com"
     service_management     = "servicemanagement.googleapis.com"
     service_usage          = "serviceusage.googleapis.com"
+
+    # Enabled but not used by the pipeline, and listed so a plan stays empty
+    # (decision 0005). Cloud Build, with the Pub/Sub it requires, is left from
+    # a 2026-07 experiment and unused since 2026-07-21; Google turns the rest
+    # on by itself alongside the console's AI features. Nothing here needs to
+    # stay: each can be dropped from this map and disabled by hand.
+    cloud_build           = "cloudbuild.googleapis.com"
+    pubsub                = "pubsub.googleapis.com"
+    cloud_ai_companion    = "cloudaicompanion.googleapis.com"
+    gemini_data_analytics = "geminidataanalytics.googleapis.com"
+    app_optimize          = "appoptimize.googleapis.com"
+    telemetry             = "telemetry.googleapis.com"
   }
 }
 

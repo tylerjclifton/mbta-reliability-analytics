@@ -26,3 +26,6 @@ On logical billing, alert storage grows with every year kept: about $18/year by 
 - Time-travel and fail-safe bytes are now billed for bronze. Append-only tables create almost none (0 bytes on 2026-11-01), since only changed or deleted data lands there.
 - The model can't be changed again for 14 days after a switch.
 - A future bronze source that compresses poorly (few repeats) would cost up to twice as much as on logical. Check its two sizes after its first weeks: `bq show --format=prettyjson bronze.<table>` lists `numTotalLogicalBytes` and `numTotalPhysicalBytes`.
+
+## History
+- **2026-12-06:** that check, run across all of bronze: 4.85 GiB logical against 0.111 GiB physical, 44× overall and 302× for `bronze.mbta_alerts` alone, which is 0.11 GiB of the free 10 GiB. `bronze.mbta_excess_trip_time` is the one source that compresses poorly, 2.1×, so physical and logical billing roughly break even for it; at 34 MB the difference is immaterial, and nothing needs changing. `bronze.mbta_alerts_legacy`, in the table above, was retired in 2026-11.

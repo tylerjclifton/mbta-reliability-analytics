@@ -118,7 +118,8 @@ df['service_date'] = pd.to_datetime(df['service_date'], unit='ms', utc=True).dt.
 # milliseconds, as they were until 2026-12-07, this text parses as UTC
 # instead — four hours off, and silently, because every value still lands in
 # a TIMESTAMP column. Converting here keeps a run's instants comparable with
-# those every earlier run loaded (decision 0012 keeps bronze append-only).
+# those every earlier run loaded, which decision 0001 relies on, and leaves
+# the column's type to Terraform alone (decision 0013).
 for column in TIMESTAMP_COLUMNS:
     published = df[column].astype('string')
     parts = published.str.extract(PUBLISHED_TIME)

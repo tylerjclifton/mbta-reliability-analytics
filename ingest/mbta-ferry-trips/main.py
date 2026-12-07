@@ -16,7 +16,7 @@ Backfill:   LOOKBACK_DAYS=4000, set at execution time, pulls the whole layer
 
 Values are kept as published (decision 0018): actual times and rider counts
 are text ("2026-03-31 09:45", "8"; "NA" when missing), and riders off are
-negative.
+negative. A scheduled time can be "NA" as well, and is loaded as NULL.
 """
 
 # Import standard libraries
@@ -97,8 +97,14 @@ df = pd.DataFrame(rows).reindex(columns=COLUMNS)
 # service_date is midnight ET in UTC, so the UTC calendar date is the service
 # date; the scheduled times are instants.
 df['service_date'] = pd.to_datetime(df['service_date'], unit='ms', utc=True).dt.date
+
+# A scheduled time the MBTA hasn't published arrives as "NA", which has no
+# epoch reading — coerce it to NULL rather than fail the run, so the leg's
+# riders are still recorded. service_date needs no coercion: a row without a
+# numeric one is dropped above. Silver reads these as nullable already
+# (transform/models/silver/mbta_ferry_trips__base.sql).
 for column in TIMESTAMP_COLUMNS:
-    df[column] = pd.to_datetime(df[column], unit='ms', utc=True)
+    df[column] = pd.to_datetime(df[column], unit='ms', utc=True, errors='coerce')
 
 logging.info(f"Shaped {len(df)} rows, {df['service_date'].min()} to {df['service_date'].max()}")
 

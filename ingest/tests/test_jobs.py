@@ -357,6 +357,20 @@ def test_ferry_trips_follow_pagination(run_job):
     assert [request['params']['resultOffset'] for request in run_job.requests] == [0, 1]
 
 
+def test_ferry_trips_an_unpublished_scheduled_time_loads_as_null(run_job):
+    """
+    "NA" in a scheduled time has no epoch reading. It must
+    not fail the run: the leg's riders still count.
+    """
+    df = run_job('mbta-ferry-trips', [
+        ferry_page([ferry_trip(mbta_sched_departure='NA')], more=False),
+    ])
+
+    assert df['mbta_sched_departure'].isna().all()
+    assert df['service_date'].tolist() == [datetime.date(2026, 3, 31)]
+    assert df['pax_on'].tolist() == ['8']
+
+
 def test_ferry_trips_nothing_in_the_window_fails_the_job(run_job):
     with pytest.raises(SystemExit) as exit_info:
         run_job('mbta-ferry-trips', [ferry_page([], more=False)])

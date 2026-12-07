@@ -18,7 +18,8 @@ Values are kept as published (decision 0018): actual times and rider counts
 are text ("2026-03-31 09:45", "8"; "NA" when missing), and riders off are
 negative. Since 2026-12-07 the scheduled times are published that way too,
 having been epoch milliseconds until the MBTA retyped both fields; bronze
-types them TIMESTAMP, so they are read as Eastern local time here.
+types them TIMESTAMP, so they are read as Eastern local time here. An
+arrival scheduled for midnight is written 24:00 on the day before it.
 """
 
 # Import standard libraries
@@ -63,10 +64,12 @@ TIMESTAMP_COLUMNS = ['mbta_sched_departure', 'mbta_sched_arrival']
 # var (transform/dbt_project.yml).
 LOCAL_TIMEZONE = 'America/New_York'
 
-# The two precisions the published times use, read in this order, as
-# eastern_time_from_text() reads them in silver
-# (transform/macros/eastern_time_from_text.sql).
-TIME_FORMATS = ['%Y-%m-%d %H:%M:%S', '%Y-%m-%d %H:%M']
+# A published time: the service day, then the time on it, seconds optional.
+# The hour runs past 23 for a trip that ends after midnight — one scheduled
+# to arrive at midnight is written 24:00 on the day before — so the time is
+# added to the day as an offset rather than read as a clock face. Minutes and
+# seconds are bounded so nonsense can't roll over into a plausible date.
+PUBLISHED_TIME = r'^(\d{4}-\d{2}-\d{2}) ([01]\d|2[0-7]):([0-5]\d)(?::([0-5]\d))?$'
 
 # ── Fetch ─────────────────────────────────────────────────────────────────────
 
@@ -118,8 +121,12 @@ df['service_date'] = pd.to_datetime(df['service_date'], unit='ms', utc=True).dt.
 # those every earlier run loaded (decision 0012 keeps bronze append-only).
 for column in TIMESTAMP_COLUMNS:
     published = df[column].astype('string')
-    local = pd.to_datetime(published, format=TIME_FORMATS[0], errors='coerce')
-    local = local.fillna(pd.to_datetime(published, format=TIME_FORMATS[1], errors='coerce'))
+    parts = published.str.extract(PUBLISHED_TIME)
+    hours, minutes, seconds = (pd.to_numeric(parts[field], errors='coerce') for field in (1, 2, 3))
+    local = (pd.to_datetime(parts[0], errors='coerce')
+             + pd.to_timedelta(hours, unit='h')
+             + pd.to_timedelta(minutes, unit='m')
+             + pd.to_timedelta(seconds.fillna(0), unit='s'))
 
     # "NA" is a time never published, and loads as NULL. Anything else that
     # won't read is the layer changing shape again — epoch milliseconds back,

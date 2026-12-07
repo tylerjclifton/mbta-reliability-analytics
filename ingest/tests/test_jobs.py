@@ -373,6 +373,30 @@ def test_ferry_trips_read_scheduled_times_in_eastern_local_time(run_job):
     ]
 
 
+def test_ferry_trips_an_arrival_after_midnight_lands_the_next_day(run_job):
+    """
+    A trip ending after midnight is written on the day before
+    it, at 24:00 — midnight starting 2026-06-07 here.
+    """
+    df = run_job('mbta-ferry-trips', [
+        ferry_page([ferry_trip(mbta_sched_arrival='2026-06-06 24:00')], more=False),
+    ])
+
+    assert df['mbta_sched_arrival'].tolist() == [pd.Timestamp('2026-06-07 04:00', tz='UTC')]
+
+
+@pytest.mark.parametrize('published', ['2026-06-06 28:00', '2026-06-06 16:60', '2026-06-06 99:99'])
+def test_ferry_trips_an_unreadable_scheduled_time_fails_the_job(run_job, published):
+    """
+    An hour past the 27 a service day can reach, or minutes past
+    59, is not a time to roll over into the following day.
+    """
+    with pytest.raises(SystemExit) as exit_info:
+        run_job('mbta-ferry-trips', [ferry_page([ferry_trip(mbta_sched_arrival=published)], more=False)])
+
+    assert exit_info.value.code == 1
+
+
 def test_ferry_trips_a_scheduled_time_in_epoch_milliseconds_fails_the_job(run_job):
     """
     The shape served until 2026-12-07. Served again it must stop

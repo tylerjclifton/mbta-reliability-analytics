@@ -7,7 +7,6 @@ mbta_api.py.
 
 # Import standard libraries
 import json
-import sys
 from types import SimpleNamespace
 
 # Import third party libraries
@@ -52,14 +51,18 @@ def test_fail_before_a_retry_only_warns(monkeypatch, capsys):
 
 
 def test_uncaught_exception_reports_traceback(monkeypatch, capsys):
+    # Driven through this module's own handler, not sys.excepthook, which is
+    # global: transform/run.py installs one too, and whichever module pytest
+    # imported last owns it (transform/tests/test_run.py covers the wiring).
     monkeypatch.setattr(run.sys, '__excepthook__', lambda *args: None)
     try:
         {}['data']
     except KeyError as error:
-        sys.excepthook(type(error), error, error.__traceback__)
+        run._report_uncaught_exception(type(error), error, error.__traceback__)
 
     report = last_report(capsys)
     assert report['event'] == 'job_failed'
+    assert report['job'].startswith('ingest-')
     assert report['message'].startswith("KeyError: 'data'")
     assert 'Traceback (most recent call last)' in report['message']
 

@@ -16,7 +16,7 @@ Options rejected:
 - Models tagged `daily` in `transform/dbt_project.yml` are built and tested only by a full run once a day, after the morning ingests (`transform_full_schedule` in `infra/variables.tf`). The tagged models are silver shapes, ridership, and weather, and gold `rail_stations`, `rail_shapes`, and `rail_ridership`. Excluding a model also excludes its tests.
 - A model gets the tag only if no hourly model reads it.
 - The hourly trigger passes `DBT_EXCLUDE=tag:daily`, which `transform/run.py` hands to `dbt build --exclude`. Every other run builds everything: the daily trigger, CI's post-deploy run, and manual runs.
-- Freshness checks still run every hour, for every source.
+- Freshness checks still run every hour, for every source — since 2026-11-19, for the hourly source alone (History).
 
 ## Consequences
 - A new weather, ridership, shapes, or stops snapshot reaches gold at the next daily run, about an hour after the morning ingests, rather than at the next hourly run. After a backfill, a manual transform run shows it sooner ([runbook](../runbook.md)).

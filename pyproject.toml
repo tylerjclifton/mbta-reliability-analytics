@@ -3,10 +3,10 @@
 # Each component keeps its own requirements.txt.
 
 [tool.pytest.ini_options]
-# Ingest tests import `common.*` (ingest/common/);
-# dashboard tests import `helpers`.
-pythonpath = ["ingest", "serve"]
-testpaths = ["ingest/tests", "serve/tests"]
+# Ingest tests import `common.*` (ingest/common/); dashboard tests import
+# `helpers`; transform tests import `run` (transform/run.py).
+pythonpath = ["ingest", "serve", "transform"]
+testpaths = ["ingest/tests", "serve/tests", "transform/tests"]
 addopts = "--import-mode=importlib"
 
 [tool.ruff]

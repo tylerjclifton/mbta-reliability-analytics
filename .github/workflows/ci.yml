@@ -10,7 +10,8 @@
 #   dbt        dbt parse (project compiles) + sqlfluff lint (SQL style)
 #   terraform  fmt check + validate (no backend, no state)
 #   deploy     main only: build + push images tagged with the commit,
-#              terraform apply, then run the transform once
+#              terraform apply, run the transform, then dry-run the
+#              dashboard's queries against the gold it built once
 # ══════════════════════════════════════════════════════════════════════════════
 
 name: CI/CD
@@ -34,7 +35,10 @@ jobs:
           python-version: "3.13"   # matches the Docker images
           cache: pip
       - name: Install
-        run: pip install -r ingest/requirements.txt -r requirements-dev.txt
+        # Both components whose Python is tested here. The dashboard's helpers
+        # use numpy, which serve pins and ingest doesn't, so without serve's
+        # pins they would be tested against whatever pandas happens to pull.
+        run: pip install -r ingest/requirements.txt -r serve/requirements.txt -r requirements-dev.txt
       - name: Lint
         run: ruff check ingest serve transform scripts conventions
       - name: Conventions
@@ -131,3 +135,15 @@ jobs:
       # silently at the next scheduled run).
       - name: Run transform
         run: gcloud run jobs execute transform --region="$REGION" --wait
+
+      # The dashboard's queries name their columns, and nothing but a page
+      # render checks them. Dry-run each against the gold the transform just
+      # built: no rows are read and nothing is billed.
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Check dashboard queries
+        run: |
+          pip install -r serve/requirements.txt
+          python scripts/check-dashboard-queries.py

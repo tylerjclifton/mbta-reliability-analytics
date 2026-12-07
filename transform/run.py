@@ -18,6 +18,9 @@ tests, or sources failed and why — which the transform's alerting policy email
 (contract: infra/monitoring.tf). Checks at warn severity don't fail the run;
 the ones that fired in a step that passed are logged as one warning report,
 which emails at most once a day.
+
+A failure raised here rather than by dbt is reported the same way, so no way
+of failing leaves the alerting policy with nothing to match.
 """
 
 # Import standard libraries
@@ -27,6 +30,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import traceback
 
 TARGET = os.getenv('DBT_TARGET', 'gcp')
 EXCLUDE = ['--exclude', os.environ['DBT_EXCLUDE']] if os.getenv('DBT_EXCLUDE') else []
@@ -141,6 +145,24 @@ def report_failure(summary, details):
         'job':      'transform',
         'message':  f'{summary}\n\n{details}'.strip(),
     }), flush=True)
+
+
+def _report_uncaught_exception(exc_type, exc_value, exc_traceback):
+    """
+    Report an exception this script didn't handle, with its traceback, then
+    exit as usual.
+    """
+    details = ''.join(traceback.format_exception(exc_type, exc_value, exc_traceback))
+    report_failure(f'{exc_type.__name__}: {exc_value}', details)
+    sys.__excepthook__(exc_type, exc_value, exc_traceback)
+
+
+# Report a failure raised here rather than by dbt: a step that exits 0 without
+# writing its results file, or one whose file isn't the shape warnings_in()
+# expects. Without this the run fails with no report, and nothing emails until
+# the backstop policy fires three hours later (infra/monitoring.tf).
+# ingest/common/run.py does the same for every ingest job.
+sys.excepthook = _report_uncaught_exception
 
 
 if __name__ == '__main__':

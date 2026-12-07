@@ -360,6 +360,10 @@ docker build -t serve:dev serve && docker run --rm -p 8601:8080 \
   -v ~/.config/gcloud:/root/.config/gcloud:ro -e GOOGLE_CLOUD_PROJECT=mbta-reliability-analytics \
   -e BQ_DATASET_ID=dev_gold serve:dev         # → http://localhost:8601
 
+# Dry-run the dashboard's queries against gold, naming any column it reads
+# that no longer exists (billed nothing; BQ_DATASET_ID=dev_gold for a local build)
+python scripts/check-dashboard-queries.py
+
 # Preview an infrastructure change against the deployed tag (the variables give
 # local credentials a quota project; docs/setup.md)
 cd infra && USER_PROJECT_OVERRIDE=true GOOGLE_BILLING_PROJECT=mbta-reliability-analytics \
@@ -379,6 +383,7 @@ A push to `main` that passes CI deploys automatically (`deploy` job in `.github/
 1. Build the `ingest`, `transform`, and `serve` images and tag each with the commit (first 12 characters of the SHA)
 2. `terraform apply -var image_tag=<commit>` — every job and the dashboard move to that commit's images
 3. Run the transform once, so model changes are live immediately
+4. Dry-run the dashboard's queries against the gold it just built, so a column the dashboard names but no longer exists fails the deploy rather than a page render
 
 GitHub authenticates to Google with **Workload Identity Federation** — a short-lived OIDC token exchanged for the `github-deployer` service account, so no keys exist anywhere. Only workflow runs on this repository's `main` branch are accepted (`infra/deploy.tf`). Rolling back is re-running the deploy for an earlier commit ([runbook](docs/runbook.md#roll-back-a-deploy)).
 

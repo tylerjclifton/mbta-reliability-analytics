@@ -321,8 +321,8 @@ def ferry_trip(**overrides):
     return {
         'service_date': int(datetime.datetime(2026, 3, 31, 4, tzinfo=datetime.timezone.utc).timestamp() * 1000),
         'route_id': 'F4', 'route_name': 'F4-Charlestown', 'trip_id': 'NA', 'departure_terminal': 'Navy Yard',
-        'mbta_sched_departure': int(datetime.datetime(2026, 3, 31, 13, 45, tzinfo=datetime.timezone.utc)
-                                    .timestamp() * 1000),
+        # Eastern local text, as the layer publishes it: 13:45 UTC.
+        'mbta_sched_departure': '2026-03-31 09:45',
         'actual_departure': '2026-03-31 09:45', 'pax_on': '8', 'pax_off': '-8', 'arrival_terminal': 'Long Wharf S',
         'ObjectId': 392962, **overrides,
     }
@@ -357,10 +357,39 @@ def test_ferry_trips_follow_pagination(run_job):
     assert [request['params']['resultOffset'] for request in run_job.requests] == [0, 1]
 
 
+def test_ferry_trips_read_scheduled_times_in_eastern_local_time(run_job):
+    """
+    The times are published as local text, so the instant shifts
+    with daylight saving: four hours in summer, five in winter.
+    """
+    df = run_job('mbta-ferry-trips', [ferry_page([
+        ferry_trip(mbta_sched_departure='2026-07-01 08:00'),
+        ferry_trip(mbta_sched_departure='2026-12-01 08:00'),
+    ], more=False)])
+
+    assert df['mbta_sched_departure'].tolist() == [
+        pd.Timestamp('2026-07-01 12:00', tz='UTC'),
+        pd.Timestamp('2026-12-01 13:00', tz='UTC'),
+    ]
+
+
+def test_ferry_trips_a_scheduled_time_in_epoch_milliseconds_fails_the_job(run_job):
+    """
+    The shape served until 2026-12-07. Served again it must stop
+    the run: read as local text it would load as NULL.
+    """
+    epoch_ms = int(datetime.datetime(2026, 3, 31, 13, 45, tzinfo=datetime.timezone.utc).timestamp() * 1000)
+
+    with pytest.raises(SystemExit) as exit_info:
+        run_job('mbta-ferry-trips', [ferry_page([ferry_trip(mbta_sched_departure=epoch_ms)], more=False)])
+
+    assert exit_info.value.code == 1
+
+
 def test_ferry_trips_an_unpublished_scheduled_time_loads_as_null(run_job):
     """
-    "NA" in a scheduled time has no epoch reading. It must
-    not fail the run: the leg's riders still count.
+    "NA" is a time the MBTA never published. It must not fail
+    the run: the leg's riders still count.
     """
     df = run_job('mbta-ferry-trips', [
         ferry_page([ferry_trip(mbta_sched_departure='NA')], more=False),

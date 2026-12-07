@@ -16,7 +16,9 @@ Backfill:   LOOKBACK_DAYS=4000, set at execution time, pulls the whole layer
 
 Values are kept as published (decision 0018): actual times and rider counts
 are text ("2026-03-31 09:45", "8"; "NA" when missing), and riders off are
-negative. A scheduled time can be "NA" as well, and is loaded as NULL.
+negative. Since 2026-12-07 the scheduled times are published that way too,
+having been epoch milliseconds until the MBTA retyped both fields; bronze
+types them TIMESTAMP, so they are read as Eastern local time here.
 """
 
 # Import standard libraries
@@ -51,9 +53,20 @@ COLUMNS = [
     'travel_direction',
 ]
 
-# Date fields arrive as epoch milliseconds: service_date the day at midnight
-# ET, the scheduled times true instants.
+# service_date arrives as epoch milliseconds, the day at midnight ET.
+
+# The scheduled times, published as Eastern local text in the shape the
+# actual times use, "NA" where the MBTA never published one.
 TIMESTAMP_COLUMNS = ['mbta_sched_departure', 'mbta_sched_arrival']
+
+# Where those local times are read, matching the transform's local_timezone
+# var (transform/dbt_project.yml).
+LOCAL_TIMEZONE = 'America/New_York'
+
+# The two precisions the published times use, read in this order, as
+# eastern_time_from_text() reads them in silver
+# (transform/macros/eastern_time_from_text.sql).
+TIME_FORMATS = ['%Y-%m-%d %H:%M:%S', '%Y-%m-%d %H:%M']
 
 # ── Fetch ─────────────────────────────────────────────────────────────────────
 
@@ -95,16 +108,31 @@ if not rows:
 df = pd.DataFrame(rows).reindex(columns=COLUMNS)
 
 # service_date is midnight ET in UTC, so the UTC calendar date is the service
-# date; the scheduled times are instants.
+# date.
 df['service_date'] = pd.to_datetime(df['service_date'], unit='ms', utc=True).dt.date
 
-# A scheduled time the MBTA hasn't published arrives as "NA", which has no
-# epoch reading — coerce it to NULL rather than fail the run, so the leg's
-# riders are still recorded. service_date needs no coercion: a row without a
-# numeric one is dropped above. Silver reads these as nullable already
-# (transform/models/silver/mbta_ferry_trips__base.sql).
+# Read the scheduled times as the local text they now are. Read as epoch
+# milliseconds, as they were until 2026-12-07, this text parses as UTC
+# instead — four hours off, and silently, because every value still lands in
+# a TIMESTAMP column. Converting here keeps a run's instants comparable with
+# those every earlier run loaded (decision 0012 keeps bronze append-only).
 for column in TIMESTAMP_COLUMNS:
-    df[column] = pd.to_datetime(df[column], unit='ms', utc=True, errors='coerce')
+    published = df[column].astype('string')
+    local = pd.to_datetime(published, format=TIME_FORMATS[0], errors='coerce')
+    local = local.fillna(pd.to_datetime(published, format=TIME_FORMATS[1], errors='coerce'))
+
+    # "NA" is a time never published, and loads as NULL. Anything else that
+    # won't read is the layer changing shape again — epoch milliseconds back,
+    # say — which must stop the run rather than pass as a missing time.
+    unread = published.notna() & (published != 'NA') & local.isna()
+    if unread.any():
+        fail(f'{column}: {unread.sum()} of {len(published)} values are neither a time nor "NA" '
+             f'(first {published[unread].iloc[0]!r}) — the ArcGIS layer changed shape')
+
+    # ambiguous/nonexistent: the repeated and missing hours at the daylight
+    # saving changeovers resolve rather than raise.
+    df[column] = local.dt.tz_localize(LOCAL_TIMEZONE, ambiguous=True,
+                                      nonexistent='shift_forward').dt.tz_convert('UTC')
 
 logging.info(f"Shaped {len(df)} rows, {df['service_date'].min()} to {df['service_date'].max()}")
 

@@ -400,11 +400,11 @@ models:
       - name: leg_id
         description: Leg ID (the source's stop_id); NULL in older years.
       - name: scheduled_departure_at
-        description: Scheduled departure (UTC).
+        description: Scheduled departure (UTC); NULL when the MBTA has none.
       - name: actual_departure_at
         description: Actual departure (UTC); NULL when the MBTA has none.
       - name: scheduled_arrival_at
-        description: Scheduled arrival (UTC).
+        description: Scheduled arrival (UTC); NULL when the MBTA has none.
       - name: actual_arrival_at
         description: Actual arrival (UTC); NULL when the MBTA has none.
       - name: riders_on

@@ -63,7 +63,7 @@ logging.info(f'Fetched the file: {len(response.content):,} bytes')
 # without a date is skipped. Only the lookback window is kept.
 df = pd.read_csv(io.BytesIO(response.content), usecols=COLUMNS, dtype={c: str for c in TEXT_COLUMNS})
 df = df.rename(columns={'svc_date': 'service_date'}).dropna(subset=['service_date'])
-df['service_date'] = pd.to_datetime(df['service_date']).dt.date
+df['service_date'] = pd.to_datetime(df['service_date'], format='%Y-%m-%d').dt.date
 
 since = datetime.date.today() - datetime.timedelta(days=LOOKBACK_DAYS)
 df = df[df['service_date'] >= since].reset_index(drop=True)

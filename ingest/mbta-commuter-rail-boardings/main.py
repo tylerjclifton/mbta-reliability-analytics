@@ -42,7 +42,7 @@ logging.info(f'Fetched the file: {len(response.content):,} bytes')
 # date or line is skipped. Boardings stay whole numbers, NULL where missing.
 df = pd.read_csv(io.BytesIO(response.content), usecols=['servicedate', 'line', 'estimated_boardings'])
 df = df.rename(columns={'servicedate': 'service_date'}).dropna(subset=['service_date', 'line'])
-df['service_date'] = pd.to_datetime(df['service_date']).dt.date
+df['service_date'] = pd.to_datetime(df['service_date'], format='%Y-%m-%d').dt.date
 df['estimated_boardings'] = pd.to_numeric(df['estimated_boardings'], errors='coerce').round().astype('Int64')
 
 if df.empty:

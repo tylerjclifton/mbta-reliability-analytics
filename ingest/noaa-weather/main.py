@@ -52,7 +52,7 @@ columns = ['DATE'] + [column for element in ELEMENTS for column in (element, f'{
 raw = pd.read_csv(io.StringIO(csv_text), usecols=columns, dtype=str)
 
 # Filter to the re-pull window.
-raw['DATE'] = pd.to_datetime(raw['DATE']).dt.date
+raw['DATE'] = pd.to_datetime(raw['DATE'], format='%Y-%m-%d').dt.date
 raw = raw[raw['DATE'] >= start_date]
 
 # Rename to bronze columns; values become nullable integers.

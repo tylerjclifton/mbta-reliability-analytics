@@ -98,11 +98,12 @@ else:
 if FROM_ARCHIVE:
     # Sum each year's file to day × line as it's read, the same totals the
     # layer's server-side query returns, so all years never sit in memory at
-    # once. Column order varies between years, so columns are read by name.
+    # once. Column order varies between years, so columns are read by name;
+    # the date is ISO in all of them.
     daily = []
     for name in sorted(n for n in archive.namelist() if n.endswith('.csv')):
         year = pd.read_csv(archive.open(name), usecols=['service_date', 'route_or_line', 'gated_entries'])
-        year['service_date'] = pd.to_datetime(year['service_date']).dt.date
+        year['service_date'] = pd.to_datetime(year['service_date'], format='%Y-%m-%d').dt.date
         year['gated_entries'] = pd.to_numeric(year['gated_entries'], errors='coerce')
         year = year[year['route_or_line'].isin(TARGET_LINES) & (year['service_date'] < ARCHIVE_BEFORE)]
         daily.append(year.groupby(['service_date', 'route_or_line'], as_index=False)['gated_entries'].sum())

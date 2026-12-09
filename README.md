@@ -320,7 +320,7 @@ transform/              dbt Core project
   models/gold/          Dashboard tables (rail_incidents, rail_incident_stations, rail_incident_periods, rail_stations, rail_shapes, rail_ridership, rail_delay_estimates, transit_ridership, commuter_rail_boardings, ferry_performance, rail_trip_times, commuter_rail_reliability, transit_rider_satisfaction) + tests
   seeds/                Reference tables kept by hand (fare-free periods)
   macros/               generate_schema_name, keep_latest_version, last_processed_snapshot, null_if_epoch, null_if_failed_ghcn_qc, service_date, eastern_time_from_text
-  tests/                Generic tests (unique_combination, not_null_columns, accepted_range) + rail_shapes_cover_every_route
+  tests/                Generic tests (unique_combination, not_null_columns, accepted_range) + singular tests (rail_shapes_cover_every_route, eastern_time_from_text_reads_each_shape, ferry_times_agree_with_schedule, alert_times_carry_an_offset)
 serve/                  Streamlit dashboard (app.py; pure helpers in helpers.py, tested in tests/)
 scripts/build-image.sh  Build + push a component's image (used by CI/CD)
 conventions/            General conventions (README.md) and their check (check.py), copied between projects

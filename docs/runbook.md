@@ -77,6 +77,23 @@ The second command runs with your own credentials against production silver. It 
 
 `--no-partial-parse` makes dbt re-read every model's settings instead of trusting its cache in `target/`. On 2026-11-03 a stale cache had lost the folders' `+schema`, and a local build wrote to production silver. The local profile now falls back to `dev_silver` (`transform/profiles.yml`), but production commands have no such net. Before a production rebuild, check where the model will land: `dbt ls --no-partial-parse --profiles-dir . --target gcp --select <model> --output json --output-keys "name schema"`.
 
+### When an ingest job says a source changed shape
+
+Some jobs refuse a value they can't read rather than loading it as NULL, so an upstream retyping stops the run instead of quietly landing wrong instants in a TIMESTAMP column. `ingest-mbta-ferry-trips` does this for the scheduled times: `mbta_sched_arrival: 15 of 76116 values are neither a time nor "NA" — the ArcGIS layer changed shape`.
+
+Read the layer's own field types before changing any code — the message says the shape moved, not which way:
+
+```bash
+curl -s 'https://services1.arcgis.com/ceiitspzDAHrdGO1/arcgis/rest/services/MBTA_Ferry_Daily_Ridership_by_Trip_Route_and_Stop/FeatureServer/0?f=json' \
+  | python -c 'import json,sys; [print(f["name"], f["type"]) for f in json.load(sys.stdin)["fields"]]'
+```
+
+`esriFieldTypeDate` is epoch milliseconds; `esriFieldTypeString` is Eastern local text. On 2026-12-07 both scheduled times went from the first to the second ([0018](decisions/0018-ridership-for-every-mode.md)), and reading that text as epoch milliseconds would have passed silently: `pd.to_datetime(unit='ms')` falls back to parsing a string and labels Eastern as UTC, four hours off, with every value still a valid timestamp. Check the upstream types; don't just make the parse stop raising.
+
+Bronze is append-only ([0001](decisions/0001-append-only-bronze.md)) and its column types belong to Terraform ([0013](decisions/0013-bronze-tables-in-terraform.md)), so a retyped source is read into the type bronze already declares, at ingest, rather than by changing the column. Earlier runs' instants stay comparable with the new ones.
+
+Two tests catch this class of change if a guard ever doesn't: `ferry_times_agree_with_schedule` fails when a load's scheduled and actual departures stop agreeing, and `alert_times_carry_an_offset` fails if the alerts feed drops the UTC offsets that make `TIMESTAMP()` correct.
+
 ## Deploys
 
 ### Check what's deployed
